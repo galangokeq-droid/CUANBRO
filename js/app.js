@@ -581,9 +581,9 @@ document.querySelectorAll('.dm-item[data-info]').forEach(b=>b.addEventListener('
 
 /* ===== Notifikasi: pop-up izin, pusat notifikasi, pengaturan, push ===== */
 const NOTIF_CFG = {
-  vapidPublicKey: '',      // isi dengan kunci PUBLIK VAPID. Kunci private TIDAK boleh ada di file ini.
+  vapidPublicKey: 'BPrjf1DOjZs44UYP_HhSDNh2SGuOoIJX_Qbr4asRxm1PxFsaQkZszpupfZ_d21TkgsQogbGZViY_cLuWU6LONAI',      // isi dengan kunci PUBLIK VAPID. Kunci private TIDAK boleh ada di file ini.
   swPath: 'sw.js',         // service worker, satu folder dengan file HTML ini
-  pushServerReady: false,  // ubah ke true HANYA setelah Edge Function pengirim push terpasang dan diuji
+  pushServerReady: true,   // ubah ke true HANYA setelah Edge Function pengirim push terpasang dan diuji
   snoozeMs: 5*60*1000      // jeda pop-up setelah Tolak
 };
 
