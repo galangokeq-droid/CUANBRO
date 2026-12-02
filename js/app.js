@@ -1063,9 +1063,26 @@ let ROLE = 'user', roleFor = null;
 const staff = () => ROLE==='admin' || ROLE==='owner';
 
 /* Animasi muncul halus saat scroll untuk konten yang dibuat lewat JS (dashboard, leaderboard, profil) */
-const revObs = new MutationObserver(list => list.forEach(m => revealKids(m.target)));
-function revealKids(el){ [...el.children].forEach(c=>{ if(!c.classList.contains('rv')){ c.classList.add('rv'); io.observe(c); } }); }
-function watchReveal(el){ if(el && !el.dataset.rv){ el.dataset.rv = '1'; revObs.observe(el, {childList:true}); revealKids(el); } }
+function revTag(el, cls){
+  if(el.classList.contains('rv') || el.classList.contains('rvi')) return;
+  el.classList.add(cls); io.observe(el);
+}
+function revNode(root, n){
+  if(n.nodeType !== 1) return;
+  if(n.parentElement === root) revTag(n, 'rv');
+  if(n.matches('.item,.qrow,.drow')) revTag(n, 'rvi');
+  n.querySelectorAll('.item,.qrow,.drow').forEach(x => revTag(x, 'rvi'));
+}
+const revObs = new MutationObserver(list => list.forEach(m => {
+  const root = m.target.closest('[data-rv]');
+  if(root) m.addedNodes.forEach(n => revNode(root, n));
+}));
+function watchReveal(el){
+  if(!el || el.dataset.rv) return;
+  el.dataset.rv = '1';
+  revObs.observe(el, {childList:true, subtree:true});
+  [...el.children].forEach(c => revNode(el, c));
+}
 
 /* ---------- Role: arahkan ke dashboard sesuai role ---------- */
 async function initRole(u){
