@@ -1062,6 +1062,11 @@ const sec = t => mk('div','sec',t);
 let ROLE = 'user', roleFor = null;
 const staff = () => ROLE==='admin' || ROLE==='owner';
 
+/* Animasi muncul halus saat scroll untuk konten yang dibuat lewat JS (dashboard, leaderboard, profil) */
+const revObs = new MutationObserver(list => list.forEach(m => revealKids(m.target)));
+function revealKids(el){ [...el.children].forEach(c=>{ if(!c.classList.contains('rv')){ c.classList.add('rv'); io.observe(c); } }); }
+function watchReveal(el){ if(el && !el.dataset.rv){ el.dataset.rv = '1'; revObs.observe(el, {childList:true}); revealKids(el); } }
+
 /* ---------- Role: arahkan ke dashboard sesuai role ---------- */
 async function initRole(u){
   if(roleFor === u) return;
@@ -1070,7 +1075,7 @@ async function initRole(u){
   ROLE = (data==='admin' || data==='owner') ? data : 'user';
   if(staff()){
     document.querySelectorAll('#nav [data-go="home"], .dm-item[data-go="home"]').forEach(b=>{ b.lastChild.textContent = 'Dashboard'; });
-    if(!$('dash')){ const s = mk('section','page'); s.id = 'dash'; document.querySelector('main').appendChild(s); }
+    if(!$('dash')){ const s = mk('section','page'); s.id = 'dash'; document.querySelector('main').appendChild(s); watchReveal(s); }
     if(document.querySelector('.page.active') && ['home','dash'].includes(document.querySelector('.page.active').id)) go('home');
   }
 }
@@ -1085,7 +1090,7 @@ document.querySelectorAll('#nav [data-go="aktivitas"], .dm-item[data-go="aktivit
   b.lastChild.textContent = 'Leaderboard';
 });
 [...$('aktivitas').children].forEach(c=>c.classList.add('lbhide'));
-const lbBox = mk('div'); lbBox.id = 'lb'; $('aktivitas').appendChild(lbBox);
+const lbBox = mk('div'); lbBox.id = 'lb'; $('aktivitas').appendChild(lbBox); watchReveal(lbBox);
 
 async function loadLB(){
   lbBox.innerHTML = '';
@@ -1194,6 +1199,7 @@ const must = r => { if(r.error) throw r.error; };
 async function loadProfileX(){
   let px = $('px');
   if(!px){ px = mk('div'); px.id = 'px'; $('profile').children[0].after(px); }
+  watchReveal(px);
   const {data:{session}} = await sb.auth.getSession();
   if(!session) return;
   const [st, pr] = await Promise.all([
@@ -1276,6 +1282,7 @@ async function loadDash(){
     const c = mk('div','card'); c.append(mk('small','',k), mk('div','v', String(v ?? 0))); stats.append(c);
   });
   box.append(stats);
+  await missionPanel(box);
 
   box.append(sec('Misi menunggu verifikasi'));
   const mc = mk('div','card');
@@ -1348,38 +1355,50 @@ async function ownerPanel(box){
     }), mem.error ? 'Gagal memuat member.' : 'Member tidak ditemukan.');
   };
   q.addEventListener('input', draw); draw();
-  await ownerMissions(box);
   await ownerCS(box);
 }
 
-/* ---------- Owner: kelola misi (tambah, edit, aktif/nonaktif, hapus) ---------- */
+/* ---------- Kelola misi (owner: lengkap, admin: judul, deskripsi, hadiah) ---------- */
 function missionForm(m){
+  const owner = ROLE === 'owner';
   const n = x => (x === null || x === undefined) ? '' : String(x);
-  formSheet(m ? 'Edit misi' : 'Tambah misi', [
+  const fields = [
     {k:'t', ph:'Judul misi', val:m && m.title, max:120},
-    {k:'d', ph:'Deskripsi', val:m && m.description},
-    {k:'i', ph:'Instruksi pengerjaan', val:m && m.instructions},
-    {k:'r', ph:'Hadiah (Rp)', type:'number', val:m && n(m.reward)},
+    {k:'d', ph:'Deskripsi', val:m && m.description}
+  ];
+  if(owner) fields.push({k:'i', ph:'Instruksi pengerjaan', val:m && m.instructions});
+  fields.push({k:'r', ph:'Hadiah (Rp)', type:'number', val:m && n(m.reward)});
+  if(owner) fields.push(
     {k:'h', ph:'Batas waktu pengerjaan (jam)', type:'number', val:m && n(m.duration_hours)},
     {k:'v', ph:'Durasi verifikasi admin (jam)', type:'number', val:m && n(m.verification_hours)},
     {k:'q', ph:'Kuota peserta (kosong = tanpa batas)', type:'number', val:m && n(m.max_participants)}
-  ], 'Simpan misi', async v=>{
+  );
+  formSheet(m ? 'Edit misi' : 'Tambah misi', fields, 'Simpan misi', async v=>{
     if(!v.t.trim()) throw new Error('Judul wajib diisi.');
     if(!(Number(v.r) > 0)) throw new Error('Hadiah harus lebih dari 0.');
-    must(await sb.rpc('owner_save_mission',{
-      p_id: m ? String(m.id) : null, p_title: v.t.trim(), p_description: v.d.trim(), p_instructions: v.i.trim(),
-      p_reward: Number(v.r), p_duration_hours: Number(v.h) || 24, p_verification_hours: Number(v.v) || 24,
-      p_max_participants: v.q ? Number(v.q) : null, p_is_active: m ? m.is_active : true
-    }));
+    if(owner){
+      must(await sb.rpc('owner_save_mission',{
+        p_id: m ? String(m.id) : null, p_title: v.t.trim(), p_description: v.d.trim(), p_instructions: v.i.trim(),
+        p_reward: Number(v.r), p_duration_hours: Number(v.h) || 24, p_verification_hours: Number(v.v) || 24,
+        p_max_participants: v.q ? Number(v.q) : null, p_is_active: m ? m.is_active : true
+      }));
+    } else if(m){
+      must(await sb.rpc('admin_update_mission',{p_mission_id:m.id, p_title:v.t.trim(), p_description:v.d.trim(), p_reward:Number(v.r), p_is_active:m.is_active}));
+    } else {
+      must(await sb.rpc('admin_create_mission',{p_title:v.t.trim(), p_description:v.d.trim(), p_reward:Number(v.r)}));
+    }
   }, null, loadDash);
 }
 
-async function ownerMissions(box){
+async function missionPanel(box){
+  const owner = ROLE === 'owner';
   const h = mk('div','sec'), add = mk('button','','+ Tambah misi');
   h.append(mk('span','','Kelola misi'), add); add.type = 'button'; add.onclick = () => missionForm(null);
   box.append(h);
   const c = mk('div','card'); box.append(c);
-  const {data, error} = await sb.rpc('owner_list_missions');
+  const {data, error} = owner
+    ? await sb.rpc('owner_list_missions')
+    : await sb.from('missions').select('id,title,description,reward,is_active').order('created_at',{ascending:false}).limit(50);
   fillList(c, (data || []).map(m=>{
     const d = mk('div','item'), l = mk('div');
     l.append(mk('div','n', m.title), mk('div','s', rp(m.reward) + ' · ' + (m.is_active ? 'Aktif' : 'Nonaktif')));
@@ -1387,16 +1406,18 @@ async function ownerMissions(box){
     const b = (t, cls, fn) => { const x = mk('button','mini ' + cls, t); x.type = 'button'; x.onclick = fn; w.append(x); };
     b('Edit', '', () => missionForm(m));
     b(m.is_active ? 'Matikan' : 'Aktifkan', '', async ()=>{
-      const {error} = await sb.rpc('owner_toggle_mission',{p_id:String(m.id), p_active:!m.is_active});
+      const {error} = owner
+        ? await sb.rpc('owner_toggle_mission',{p_id:String(m.id), p_active:!m.is_active})
+        : await sb.rpc('admin_update_mission',{p_mission_id:m.id, p_title:m.title, p_description:m.description || '', p_reward:m.reward, p_is_active:!m.is_active});
       if(error) showToast(error.message); else loadDash();
     });
-    b('Hapus', 'no', async ()=>{
+    if(owner) b('Hapus', 'no', async ()=>{
       if(!confirm('Hapus misi "' + m.title + '"? Tindakan ini tidak bisa dibatalkan.')) return;
       const {error} = await sb.rpc('owner_delete_mission',{p_id:String(m.id)});
       if(error) showToast(error.message); else { showToast('Misi dihapus'); loadDash(); }
     });
     d.append(l, w); return d;
-  }), error ? 'Gagal memuat misi.' : 'Belum ada misi.');
+  }), error ? 'Gagal memuat misi.' : 'Belum ada misi. Tekan + Tambah misi.');
 }
 
 /* ---------- Owner: chat bantuan (CS) ---------- */
